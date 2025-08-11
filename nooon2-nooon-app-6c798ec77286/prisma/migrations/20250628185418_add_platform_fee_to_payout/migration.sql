@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "Payout" ADD COLUMN     "platformFee" DOUBLE PRECISION NOT NULL DEFAULT 0;

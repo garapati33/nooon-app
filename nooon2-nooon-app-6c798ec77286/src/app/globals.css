@@ -1,0 +1,73 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/**
+ * TODO: Current configs are straight from ShadcnUI, we can modify these to match our usecase.
+ *
+ * TODO: USE THESE BELOW ( these colors are taken from Figma file provided ):
+ *
+ * Dark Green: #002C27 | rgb(0, 44, 39)
+ * Light Green: #AFD3FC | rgb(0, 124, 88)
+ * Pink: #EF7045 | rgb(255, 99, 146)
+ * Dark Gray: #5A626B | rgb(90, 98, 107)
+ * Medium Gray: #949BA2 | rgb(148, 155, 162)
+ * Light Gray: #C5CACE | rgb(197, 202, 206)
+ * White: #F0F2F4 | rgb(240, 242, 244)
+ * Black: #0A0A0A | rgb(10, 10, 10)
+ *
+ * Light Blue: #AFD3FC | rgb(175 211 252)
+ * Dark Blue: #1E2749 | rgb(30 39 73)
+ * Orange: #EF7045 | rgb(239 112 69)
+ * Cream: #FFFAF1 | rgb(255 250 241)
+ */
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 240 10% 3.9%;
+    --card: 212 93% 84%;
+    --card-foreground: 227 41% 20%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 240 10% 3.9%;
+    --primary: 15 84% 60%;
+    --primary-foreground: 39 100% 97%;
+    --secondary: 227 42% 20%;
+    --secondary-foreground: 39 100% 97%;
+    --muted: 240 4.8% 95.9%;
+    --muted-foreground: 240 3.8% 46.1%;
+    --accent: 240 4.8% 85%;
+    --accent-foreground: 240 5.9% 10%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 227 41% 20%;
+    --input: 227 41% 20%;
+    --ring: 240 5.9% 10%;
+    --radius: 1.5rem;
+  }
+
+  /* 
+  If in the future there is a need for dark mode, we can uncomment this, and assign proper color values
+  */
+  /* .dark {
+    --background: 240 10% 3.9%;
+    --foreground: 0 0% 98%;
+    --card: 240 10% 3.9%;
+    --card-foreground: 0 0% 98%;
+    --popover: 240 10% 3.9%;
+    --popover-foreground: 0 0% 98%;
+    --primary: 0 0% 98%;
+    --primary-foreground: 240 5.9% 10%;
+    --secondary: 240 3.7% 15.9%;
+    --secondary-foreground: 0 0% 98%;
+    --muted: 240 3.7% 15.9%;
+    --muted-foreground: 240 5% 64.9%;
+    --accent: 240 3.7% 15.9%;
+    --accent-foreground: 0 0% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 240 3.7% 15.9%;
+    --input: 240 3.7% 15.9%;
+    --ring: 240 4.9% 83.9%;
+  } */
+}

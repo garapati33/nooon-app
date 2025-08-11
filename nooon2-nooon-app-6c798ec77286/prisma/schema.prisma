@@ -1,0 +1,730 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// AUTHORIZATION MODEL
+//
+// - Organizations *---* users belong to via OrganizationMemberships with a role
+//   - Hotels    *---* users belong to via HotelMembership with a role
+//
+// Organizations can contain multiple hotels. Users can belong to multiple organizations & hotels
+// Organizations represent companies who have been authorized to use this application.
+model Organization {
+  id          String                   @id @default(cuid())
+  createdAt   DateTime                 @default(now())
+  updatedAt   DateTime                 @updatedAt
+  status      AccessStatus
+  // Basic details
+  name        String
+  description String
+  // Relations
+  memberships OrganizationMembership[]
+  hotels      Hotel[]
+}
+
+// Determines if influencers and organizations can access platform.
+// All influencers and organizations must be manually accepted to the platform by changing this status.
+enum AccessStatus {
+  ACCEPTED
+  PENDING
+  REJECTED
+}
+
+// Models the many-to-many relationship between organizations and users and the role
+// of the user in the organization.
+model OrganizationMembership {
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  role   MembershipRole
+  userId String
+  user   OrganizationUser @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([userId, organizationId])
+  @@index([userId])
+  @@index([organizationId])
+}
+
+enum MembershipRole {
+  ADMIN
+  MEMBER
+}
+
+// Models the many-to-many relationship between hotels and users
+model HotelMembership {
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  role      MembershipRole
+
+  userId  String
+  user    OrganizationUser @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  hotelId String
+  hotel   Hotel            @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+
+  @@id([userId, hotelId])
+  @@index([userId])
+  @@index([hotelId])
+}
+
+model Hotel {
+  id                  String            @id @default(cuid())
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  // Basic details
+  name                String
+  description         String?
+  phone               String?
+  email               String?
+  websiteUrl          String?
+  rating              String?
+  country             String?
+  state               String?
+  city                String?
+  address             String?
+  lat                 Float?
+  lng                 Float?
+  imageUrl            String?
+  customPlan          Boolean           @default(false)
+  customCampaignLimit Int?
+  customRoomLimit     Int?
+  customBenefitLimit  Int?
+  // Relations
+  organizationId      String
+  organization        Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  memberships         HotelMembership[]
+  rooms               HotelRoom[]
+  campaigns           Campaign[]
+  benefits            Benefit[]
+  stripeCustomerId    String?           @unique @map("stripe_customer_id")
+  Subscription        Subscription[]
+  referralCode        String?           @unique
+  referredBy          String?
+  contentPurchases    ContentPurchase[]
+
+  // socials
+  instagramUrl String?
+  hashtags     String?
+  handles      String?
+
+  @@index([organizationId])
+  @@index([name])
+}
+
+enum Currencies {
+  EUR
+  USD
+  GBP
+}
+
+model HotelRoom {
+  id            String          @id @default(cuid())
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  // Basic details
+  name          String
+  imageUrl      String[]
+  ameneties     RoomAmenities[]
+  pricePerNight Float
+  currency      Currencies
+  description   String
+  // Relations
+  hotelId       String
+  hotel         Hotel           @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  campaigns     Campaign[]
+
+  @@index([hotelId])
+}
+
+// Deals are created for each influencer per campaign.
+model Deal {
+  id                           String         @id @default(cuid())
+  createdAt                    DateTime       @default(now())
+  updatedAt                    DateTime       @default(now()) @updatedAt
+  posts                        Int
+  reels                        Int
+  stories                      Int
+  nights                       Int // how many nights the influencer is staying
+  status                       DealStatus     @default(CREATED)
+  imageUrls                    String[]
+  // Date range influencer selected
+  selected_booking_window_from DateTime?
+  selected_booking_window_to   DateTime?
+  // Influencer Relation
+  influencerId                 String
+  influencer                   Influencer     @relation(fields: [influencerId], references: [id])
+  // Campaign Relation
+  campaignId                   String
+  campaign                     Campaign       @relation(fields: [campaignId], references: [id])
+  // Determines if this deal is selected for campaign
+  campaignSelectedDeal         Campaign?      @relation("SelectedDeal")
+  // NOTE: If we filter alot by status we could add @@index([status])
+  instaContents                InstaContent[]
+  ContentAsset                 ContentAsset[]
+
+  @@index([influencerId])
+  @@index([campaignId])
+}
+
+model InstaContent {
+  id                         String                       @id @default(cuid())
+  type                       InstaContentType
+  url                        String
+  Deal                       Deal?                        @relation(fields: [dealId], references: [id])
+  dealId                     String?
+  mediaId                    String?                      @unique
+  insights                   InstaContentInsight[]
+  InstaContentInsightHistory InstaContentInsightHistory[]
+}
+
+model InstaContentInsight {
+  id             String       @id @default(cuid())
+  name           String // e.g., "impressions", "reach"
+  value          Int // Metric value
+  title          String // e.g., "Impressions", "Accounts reached"
+  description    String // Metric description
+  InstaContent   InstaContent @relation(fields: [instaContentId], references: [id], onDelete: Cascade)
+  instaContentId String
+}
+
+model InstaContentInsightHistory {
+  id             String       @id @default(cuid())
+  name           String
+  value          Int
+  title          String
+  description    String
+  date           DateTime     @default(now())
+  InstaContent   InstaContent @relation(fields: [instaContentId], references: [id], onDelete: Cascade)
+  instaContentId String
+  insightId      String?
+  archived       Boolean      @default(false)
+}
+
+model CampaignAnalyticsSummary {
+  id               String   @id @default(cuid())
+  campaignId       String   @unique
+  campaign         Campaign @relation(fields: [campaignId], references: [id])
+  hotelId          String
+  totalReach       Int      @default(0)
+  totalLikes       Int      @default(0)
+  totalShares      Int      @default(0)
+  totalComments    Int      @default(0)
+  totalImpressions Int      @default(0)
+  lastUpdated      DateTime @default(now())
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+enum InstaContentType {
+  POST
+  REEL
+  STORY
+}
+
+enum DealStatus {
+  CREATED // Nooon worker has created deals for a influencer for a specific campaign
+  PROPOSED // Influencer has proposed a deal -> Hotels filter campaign deals by "PROPOSED"
+  ACCEPTED // Hotel has chosen a deal thats good for them and the deal gets accepted.
+  REJECTED
+  COMPLETED
+}
+
+enum CampaignStatus {
+  DRAFT // Saved as Draft, Can still be modified
+  INTERNAL // Cannot be modified -> Allows for nooon workers to create deals
+  MATCHING // Visible to influencers with deals
+  AWAITING_BOOKING // Influencer selected not yet booked
+  BOOKED // Influencer selected and booking done
+  COMPLETED // Influencer has completed all tasks and the visit is over
+  CANCELED
+}
+
+enum ContentType {
+  SINGLE_PHOTO
+  MULTIPLE_PHOTOS_POST
+  REEL
+  STORY
+}
+
+model Campaign {
+  id                      String           @id @default(cuid())
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
+  // Basic details
+  name                    String
+  status                  CampaignStatus
+  max_nights              Int
+  booking_window_to       DateTime
+  booking_window_from     DateTime
+  dateRanges              Json? // Store as structured JSON array of ranges
+  // Target influencer details, same fields in influencer, with these we filter suitable influencers who match the criteria.
+  follower_count          FollowerCounts[]
+  age_group               AgeGroups[]
+  gender_split            Int?
+  interests               Interests[]
+  instructions_influencer String
+  instructions_nooon      String
+  open_location           String[]
+  countries               String[]
+  cities                  String[]
+  // Hotel Room Relation
+  hotelRoomId             String
+  room                    HotelRoom        @relation(fields: [hotelRoomId], references: [id], onDelete: Cascade)
+  // Hotel Relation
+  hotelId                 String
+  hotel                   Hotel            @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  // All possible deals
+  deals                   Deal[]
+  // Selected deal from all possible deals
+  selectedDealId          String?          @unique
+  selectedDeal            Deal?            @relation("SelectedDeal", fields: [selectedDealId], references: [id])
+  contentType             ContentType?
+  inspiration_urls        String[]         @default([])
+  instagram_story_url     String?
+  postingGuidelines       Json?
+  hotelContactEmail       String?
+
+  benefits         BenefitToCampaign[]
+  analyticsSummary CampaignAnalyticsSummary?
+
+  // NOTE: If we filter alot by status we could add @@index([status])
+  @@index([hotelRoomId])
+  @@index([hotelId])
+}
+
+model Benefit {
+  id          String     @id @default(cuid())
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  // Basic details
+  name        String
+  description String
+  price       Float
+  currency    Currencies
+  imageUrl    String?
+  // Campaigns select how many times the benefit is usable, eg: Breakfast 2
+  amount      Int        @default(0)
+  // Relations
+  hotelId     String
+  hotel       Hotel      @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+
+  campaigns BenefitToCampaign[]
+
+  @@index([hotelId])
+}
+
+model BenefitToCampaign {
+  campaign   Campaign @relation(fields: [campaignId], references: [id])
+  campaignId String
+  benefit    Benefit  @relation(fields: [benefitId], references: [id])
+  benefitId  String
+  amount     Int
+
+  @@id([campaignId, benefitId])
+  @@index([benefitId])
+}
+
+// Custom profile model for including custom data about users.
+//
+// IMPORTANT: This does not represent the Supabase authentication, this is a profile for the
+// user connected to the user by the identical ID.
+
+model User {
+  id               String            @id // Refers to the Supabase user ID
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  // Basic details
+  name             String
+  email            String
+  avatarUrl        String            @default("")
+  userType         UserType
+  organizationUser OrganizationUser?
+  influencer       Influencer?
+  nooonWorker      NooonWorker?
+  // Relations for foreign key constraints
+  chatsAsUserA     Chat[]            @relation("UserA")
+  chatsAsUserB     Chat[]            @relation("UserB")
+  sentMessages     Message[]
+}
+
+enum UserType {
+  INFLUENCER
+  ORGANIZATION_USER
+  NOOON_WORKER
+}
+
+enum OnboardingStage {
+  NEW_ACCOUNT
+  ORGANIZATION_CREATED
+  HOTEL_CREATED
+  BENEFITS_CREATED
+  ROOM_CREATED
+  CAMPAIGN_CREATED
+  COMPLETED
+}
+
+model OrganizationUser {
+  id                      String                   @id @default(cuid())
+  // Relations
+  userId                  String                   @unique
+  user                    User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationMemberships OrganizationMembership[]
+  hotelMemberships        HotelMembership[]
+  onboardingStage         OnboardingStage          @default(NEW_ACCOUNT)
+  onboardingCompleted     Boolean                  @default(false)
+  onboardingHotelId       String?
+
+  @@index([onboardingHotelId])
+}
+
+model Influencer {
+  id                        String          @id @default(cuid()) // Unique id for relations
+  status                    AccessStatus
+  // Basic details
+  instagram                 String?
+  address                   String?
+  country                   String?
+  state                     String?
+  phone                     String?
+  profile_picture           String?
+  location                  String? // location means areas in which the influencer operates
+  bio                       String?
+  interests                 Interests[]
+  // Nooon workers define these
+  post_price                Float?
+  reel_price                Float?
+  story_price               Float?
+  fake_followers            Float?
+  engagement_rate           Float?
+  follower_count            FollowerCounts?
+  age_groups                AgeGroups[]
+  gender_split              Int? // (10) = 10% women, 90% men OR (70) = 70% women, 30% men, MAX 100
+  open_location             String[]
+  countries                 String[]
+  states                    String[]
+  cities                    String[]
+  // Stripe Connect for payouts
+  stripeConnectAccountId    String?
+  stripeOnboardingCompleted Boolean         @default(false)
+  // Relations
+  userId                    String          @unique
+  user                      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deals                     Deal[]
+  payouts                   Payout[]        // Payouts received by this influencer
+  nationality               String?
+  instagramToken            String?
+  instagramTokenExpiry      DateTime?
+}
+
+model NooonWorker {
+  id     String @id @default(cuid()) // Unique id for relations
+  // Relations
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum Interests {
+  Adventure
+  Luxury
+  Wellness
+  BeachAndCoastal
+  EcoFriendlyAndSustainable
+  HistoricAndCultural
+  BusinessAndCorporate
+  FamilyFriendly
+  PetFriendly
+  FoodAndCulinary
+  WineAndSpirits
+  ArtAndDesign
+  MusicAndEntertainment
+  SportsAndRecreation
+  OutdoorActivities
+  NatureAndWildlife
+  SpaAndRelaxation
+  HealthAndFitness
+  YogaAndMeditation
+  UrbanAndCityscape
+  Romantic
+  BoutiqueAndUnique
+  TechnologyAndInnovation
+  GamingAndEntertainment
+  FashionAndShopping
+  EducationalAndLearning
+  LGBTQFriendly
+  HoneymoonAndAnniversary
+  RetreatAndDetox
+  SustainableLivingAndEcoTourism
+}
+
+enum AudienceInterests {
+  TelevisionAndFilm
+  ShoppingAndRetail
+  Music
+  CoffeeTeaAndBeverages
+  CameraAndPhotography
+  FriendsFamilyAndRelationships
+  CarsAndMotorbikes
+  HomeDecorFurnitureAndGarden
+  LuxuryGoods
+  Community
+  Caring
+  AttentionToDetail
+  Adventure
+  Wellness
+  Memorability
+  Elegance
+}
+
+enum FollowerCounts {
+  Micro // 10,000-100,000
+  MidTier // 100,000-500,000
+  Macro // 500,000-1 million
+  Mega // 1 million +
+}
+
+enum AgeGroups {
+  Ages_13_17
+  Ages_18_24
+  Ages_25_34
+  Ages_35_44
+  Ages_45
+}
+
+enum RoomAmenities {
+  ComplimentaryWifi
+  FlatScreenTvWithCableOrSatelliteChannels
+  MiniRefigiratorOrMinibar
+  InRoomSafe
+  AirConditioning
+  LuxuryBeddingAndLinens
+  PlushBathrobesAndSlippers
+  CoffeeAndTeaMakingFacilities
+  IronAndIroningBoard
+  Hairdryer
+  WorkDeskAndChair
+  Telephone
+  TwentyFourHourRoomService
+  DailyHouseKeeping
+  EnsuiteBathroomWithBathtub
+  WalkInShower
+  ToiletriesAndBathroomAmenities
+  InRoomDiningOptions
+  LaundryAndDryCleaningServices
+  ElectronicKeycardAccess
+  SeatingAreaWithComfortableArmchairOrSofa
+  LaptopSizedSafeForSecuringValuables
+  BlackoutCurtainsOrBlinds
+  Soundproofing
+  FitnessCenterOrGymAccess
+  SpaFacilitiesOrWellnessCenter
+  SwimmingPool
+  ConciergeServices
+  ValetParkingOrOnsiteParking
+  BusinessCenterWithPrintingAndFaxingFacilities
+  MultipleOnSiteDiningOptions
+}
+
+model Chat {
+  id        String    @id @default(cuid())
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  // Relations
+  userAId   String
+  userA     User      @relation("UserA", fields: [userAId], references: [id])
+  userBId   String
+  userB     User      @relation("UserB", fields: [userBId], references: [id])
+  messages  Message[]
+
+  @@index([userAId])
+  @@index([userBId])
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  content   String
+  is_edited Boolean  @default(false)
+  fileUrl   String? // Add this field
+  fileName  String? // Add this field
+  fileType  String? // Add this field
+  // Relations
+  senderId  String
+  sender    User     @relation(fields: [senderId], references: [id])
+  chatId    String
+  chat      Chat     @relation(fields: [chatId], references: [id])
+
+  @@index([chatId])
+  @@index([senderId])
+}
+
+model Product {
+  id          String  @id @db.Text // Product ID from Stripe, e.g., prod_1234
+  active      Boolean
+  name        String
+  description String?
+  image       String?
+  metadata    Json?   @db.JsonB
+
+  prices Price[] @relation("ProductPrices") // Relation to prices
+}
+
+model Price {
+  id              String               @id @db.Text // Price ID from Stripe, e.g., price_1234
+  product         Product              @relation("ProductPrices", fields: [productId], references: [id])
+  productId       String               @db.Text // Foreign key to products
+  active          Boolean
+  description     String?
+  unitAmount      Int?
+  currency        String               @db.VarChar(3) // ISO currency code
+  type            PricingType
+  interval        PricingPlanInterval?
+  intervalCount   Int?
+  trialPeriodDays Int?
+  metadata        Json?                @db.JsonB
+
+  subscriptions Subscription[] @relation("PriceSubscriptions")
+}
+
+model Subscription {
+  id                 String             @id @db.Text // Subscription ID from Stripe, e.g., sub_1234
+  status             SubscriptionStatus
+  metadata           Json?              @db.JsonB
+  price              Price              @relation("PriceSubscriptions", fields: [priceId], references: [id])
+  priceId            String             @db.Text // Foreign key to prices
+  quantity           Int
+  cancelAtPeriodEnd  Boolean
+  created            DateTime           @default(now()) @db.Timestamp(6)
+  currentPeriodStart DateTime           @default(now()) @db.Timestamp(6)
+  currentPeriodEnd   DateTime           @default(now()) @db.Timestamp(6)
+  endedAt            DateTime?          @db.Timestamp(6)
+  cancelAt           DateTime?          @db.Timestamp(6)
+  canceledAt         DateTime?          @db.Timestamp(6)
+  trialStart         DateTime?          @db.Timestamp(6)
+  trialEnd           DateTime?          @db.Timestamp(6)
+  hotelId            String
+  Hotel              Hotel              @relation(fields: [hotelId], references: [id])
+}
+
+enum PricingType {
+  one_time
+  recurring
+}
+
+enum PricingPlanInterval {
+  day
+  week
+  month
+  year
+}
+
+enum SubscriptionStatus {
+  trialing
+  active
+  canceled
+  incomplete
+  incomplete_expired
+  past_due
+  unpaid
+  paused
+}
+
+model AnalyticsViewLog {
+  id         String   @id @default(cuid())
+  userId     String
+  campaignId String
+  viewedAt   DateTime @default(now())
+}
+
+enum LicenseType {
+  BUY
+}
+
+model ContentAsset {
+  id           String          @id @default(cuid())
+  createdAt    DateTime        @default(now())
+  type         String          // "image" or "video"
+  url          String          // Supabase storage URL (for preview)
+  storagePath  String?         // Internal storage path for generating new URLs
+  thumbnailUrl String?         // Generated thumbnail URL
+  fileName     String          // Original file name
+  fileSize     Int             // File size in bytes
+  mimeType     String          // MIME type (image/jpeg, video/mp4, etc.)
+  resolution   String?         // e.g., "1920x1080"
+  duration     Int?            // Video duration in seconds (null for images)
+  dealId       String
+  deal         Deal            @relation(fields: [dealId], references: [id])
+  listing      ContentListing?
+  purchases    ContentPurchase[]
+}
+
+model ContentListing {
+  id          String       @id @default(cuid())
+  createdAt   DateTime     @default(now())
+  assetId     String       @unique
+  asset       ContentAsset @relation(fields: [assetId], references: [id])
+  price       Float
+  licenseType LicenseType
+}
+
+enum PurchaseStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+model ContentPurchase {
+  id               String         @id @default(cuid())
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  assetId          String
+  asset            ContentAsset   @relation(fields: [assetId], references: [id])
+  hotelId          String
+  hotel            Hotel          @relation(fields: [hotelId], references: [id])
+  amount           Float          // Purchase amount
+  stripeSessionId  String?        // Stripe checkout session ID
+  licenseType      LicenseType    // Type of license purchased
+  status           PurchaseStatus @default(PENDING)
+  
+  // Relations
+  payout           Payout?        // Optional payout for this purchase
+  
+  @@index([hotelId])
+  @@index([assetId])
+}
+
+enum PayoutStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model Payout {
+  id                String        @id @default(cuid())
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  purchaseId        String        @unique
+  influencerId      String
+  amount            Float
+  platformFee       Float         @default(0)
+  status            PayoutStatus  @default(PENDING)
+  stripeTransferId  String?
+  errorMessage      String?
+
+  // Relations
+  purchase          ContentPurchase @relation(fields: [purchaseId], references: [id])
+  influencer        Influencer      @relation(fields: [influencerId], references: [id])
+
+  // Indexes
+  @@index([influencerId])
+  @@index([status])
+}

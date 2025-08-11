@@ -1,0 +1,2 @@
+-- CreateEnum
+CREATE TYPE "ContentType" AS ENUM ('SINGLE_PHOTO', 'MULTIPLE_PHOTOS_POST', 'REEL');
